@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Thủy Vân Học Máy</string>
+    <string name="ch_progress">Tiến độ huấn luyện</string>
+    <string name="ch_events">Sự kiện huấn luyện</string>
+</resources>

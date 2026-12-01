@@ -1,0 +1,66 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write        # cần để tạo GitHub Release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Dấu vân tay SHA-256 của khoá ký cố định (keystore/thuyvan-release.p12). Build nào lệch sẽ bị chặn, không đăng release.
+  EXPECTED_SHA256: "26:4D:32:ED:7E:4C:F6:9C:82:0E:F6:73:04:CF:14:76:23:2A:E2:97:CF:A0:A6:3F:11:CB:8A:1E:CA:A5:7E:F1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build release APK
+        run: gradle --no-daemon --stacktrace assembleRelease -PvCode=${{ github.run_number }}
+
+      - name: Kiểm tra chữ ký cố định
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK"
+          FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -m1 "certificate SHA-256 digest" | sed 's/.*: *//' | tr 'A-F' 'a-f')
+          WANT=$(echo "$EXPECTED_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+          echo "Chữ ký APK     : $FP"
+          echo "Chữ ký mong đợi: $WANT"
+          [ "$FP" = "$WANT" ] || { echo "::error::Chữ ký APK khác khoá cố định!"; exit 1; }
+
+      - name: Đổi tên APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ThuyVanHocMay-v1.0.${{ github.run_number }}.apk"
+
+      - name: Đăng lên GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Thủy Vân Học Máy v1.0.${{ github.run_number }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            APK ký bằng khoá cố định — cài đè lên bản cũ được, giữ nguyên mô hình đã huấn luyện.
+            SHA-256 chữ ký: `${{ env.EXPECTED_SHA256 }}`
+          files: dist/*.apk
