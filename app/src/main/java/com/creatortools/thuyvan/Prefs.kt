@@ -2,9 +2,8 @@ package com.creatortools.thuyvan
 
 import android.content.Context
 import android.content.SharedPreferences
-import org.json.JSONObject
 
-/** Cài đặt của app (SharedPreferences). Trang HTML đọc/ghi qua NativeBridge.getSettings()/setSetting(). */
+/** Cài đặt của app (SharedPreferences). Đọc trực tiếp từ giao diện Compose và từ engine. */
 object Prefs {
     private lateinit var sp: SharedPreferences
 
@@ -18,10 +17,6 @@ object Prefs {
     var realFrac: Int
         get() = sp.getInt("realFrac", 85)
         set(v) = sp.edit().putInt("realFrac", v.coerceIn(0, 100)).apply()
-    /** Thoát app lúc đang huấn luyện thì tự chuyển sang chạy ngầm. */
-    var autoBg: Boolean
-        get() = sp.getBoolean("autoBg", true)
-        set(v) = sp.edit().putBoolean("autoBg", v).apply()
     var onlyCharging: Boolean
         get() = sp.getBoolean("onlyCharging", false)
         set(v) = sp.edit().putBoolean("onlyCharging", v).apply()
@@ -31,35 +26,35 @@ object Prefs {
     var autoStart: Boolean
         get() = sp.getBoolean("autoStart", false)
         set(v) = sp.edit().putBoolean("autoStart", v).apply()
-    /** Dịch vụ chạy ngầm đang được người dùng muốn bật (để hệ thống khởi động lại dịch vụ thì biết có nên tiếp tục). */
+    /** Dịch vụ chạy ngầm đang được người dùng muốn bật (hệ thống khởi động lại dịch vụ thì biết có nên tiếp tục). */
     var bgWanted: Boolean
         get() = sp.getBoolean("bgWanted", false)
         set(v) = sp.edit().putBoolean("bgWanted", v).apply()
     var lastManualStop: Long
         get() = sp.getLong("lastManualStop", 0L)
         set(v) = sp.edit().putLong("lastManualStop", v).apply()
-    /** Tập album (BUCKET_ID) được chọn; rỗng = tất cả. */
     var albums: Set<String>
         get() = sp.getStringSet("albums", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("albums", HashSet(v)).apply()
 
-    fun settingsJson(): String = JSONObject()
-        .put("useReal", useReal).put("realFrac", realFrac).put("autoBg", autoBg)
-        .put("onlyCharging", onlyCharging).put("autoCharge", autoCharge).put("autoStart", autoStart)
-        .toString()
+    /** Ngưỡng z dò (×0,1): đầu dò thường / nhánh mờ chuyển động. */
+    var zDet: Int
+        get() = sp.getInt("zDet", 55)
+        set(v) = sp.edit().putInt("zDet", v.coerceIn(30, 150)).apply()
+    var zDetM: Int
+        get() = sp.getInt("zDetM", 65)
+        set(v) = sp.edit().putInt("zDetM", v.coerceIn(30, 200)).apply()
 
-    /** @return true nếu key hợp lệ. */
-    fun set(key: String, value: String): Boolean {
-        val b = value == "true"
-        when (key) {
-            "useReal" -> useReal = b
-            "realFrac" -> realFrac = value.toIntOrNull() ?: return false
-            "autoBg" -> autoBg = b
-            "onlyCharging" -> onlyCharging = b
-            "autoCharge" -> autoCharge = b
-            "autoStart" -> autoStart = b
-            else -> return false
-        }
-        return true
-    }
+    /** Số luồng tính toán (mặc định: số lõi − 2, tối đa 4, tối thiểu 1). */
+    var threads: Int
+        get() = sp.getInt("threads", (Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 4))
+        set(v) = sp.edit().putInt("threads", v.coerceIn(1, 8)).apply()
+    /** Số mẫu mỗi luồng trong một bước (batch = luồng × số này). */
+    var perWorker: Int
+        get() = sp.getInt("perWorker", 8)
+        set(v) = sp.edit().putInt("perWorker", v.coerceIn(2, 32)).apply()
+    /** Tốc độ học nền (×0,001). */
+    var lrMilli: Int
+        get() = sp.getInt("lrMilli", 4)
+        set(v) = sp.edit().putInt("lrMilli", v.coerceIn(1, 12)).apply()
 }

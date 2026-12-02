@@ -7,7 +7,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 
-/** Lưu file xuất ra (ONNX, CTM, JPG đã nhúng) vào Download/ThuyVanHocMay. */
+/** Lưu file xuất ra (mô hình thô, JPG đã nhúng) vào Download/ThuyVanHocMay. */
 object FileSaver {
     const val DIR = "ThuyVanHocMay"
 
