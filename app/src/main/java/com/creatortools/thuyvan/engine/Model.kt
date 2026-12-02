@@ -26,6 +26,8 @@ class Model {
     val NRr = FloatArray(NC) { .5f }; val NRn = FloatArray(NC)
     val zmis = FloatArray(NC) { .3f }
     var zEp = Float.NaN; var zEn = Float.NaN
+    /** trọng số mẫu dương: tự tăng (1..3) khi mất dấu cao hơn báo nhầm */
+    @Volatile var posW = 1f
 
     val pat = FloatArray(D)
     var patRms = 1f
@@ -44,7 +46,7 @@ class Model {
         for (h in 0 until NH) for (i in 0 until DF) P[W(h) + i] = rng.randn() * .02f
         P[K.OFT] = .5f; P[K.OFT + 1] = .5f; P[K.OFT + 2] = 0f; P[K.OFT + 3] = 0f
         initMotionFromStd(); motionSeeded = true
-        steps = 0; lossE = .7f
+        steps = 0; lossE = .7f; posW = 1f
         acc.fill(.5f); resetMeasures()
         normPat()
     }

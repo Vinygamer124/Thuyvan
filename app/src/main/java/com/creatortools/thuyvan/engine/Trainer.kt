@@ -180,7 +180,7 @@ object TrainerHost {
             val hm = if (m.PHn[c] > 30 && c != 11) max(0f, 1 - m.PHr[c]) else 0f
             val w = max(ms, hm)
             stallCheck(m, c)
-            val focus = .3f + 8f * w * w + 1.5f * m.zmis[c]
+            val focus = .3f + 8f * w * w + 3f * hm * hm + 1.5f * m.zmis[c]
             // SỬA: bản HTML ghim nhóm “kẹt” ở trọng số cố định 0,5 (thấp hơn rất nhiều so với nhóm khó nhưng chưa kẹt) nên nhóm khó nhất lại bị bỏ đói.
             // Ở đây chỉ giảm còn 60% công thức bình thường, sàn 0,5.
             CW[c] = if (c != 11) (if (STK[c] >= 2) max(.5f, .6f * focus) else focus) else .5f + 2f * ms + 1.5f * m.zmis[c]
@@ -195,6 +195,13 @@ object TrainerHost {
             if (n > 0) { val d = .99.pow(n.toDouble()).toFloat(); m.PHr[c] = m.PHr[c] * d + (1 - d) * ps[c] / n; m.PHn[c] = min(1e6f, m.PHn[c] + n) }
             n = ps[3 * NC + c]
             if (n > 0) { val d = .99.pow(n.toDouble()).toFloat(); m.NRr[c] = m.NRr[c] * d + (1 - d) * ps[2 * NC + c] / n; m.NRn[c] = min(1e6f, m.NRn[c] + n) }
+        }
+        // cân bằng mất dấu / báo nhầm: báo nhầm đã thấp mà mất dấu còn cao thì dồn gradient về phía mẫu dương
+        var sh = 0f; var ah = 0; var sn = 0f; var an = 0
+        for (c in 1 until NACT) { if (m.PHn[c] > 30) { sh += m.PHr[c]; ah++ }; if (m.NRn[c] > 30) { sn += m.NRr[c]; an++ } }
+        if (ah > 0 && an > 0) {
+            val tgt = ((1 - sh / ah) / ((1 - sn / an) + .03f)).coerceIn(1f, 3f)
+            m.posW = m.posW * .98f + .02f * tgt
         }
     }
 

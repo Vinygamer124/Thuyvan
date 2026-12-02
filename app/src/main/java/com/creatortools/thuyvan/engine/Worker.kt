@@ -140,19 +140,21 @@ class Worker(seed: Long) {
             PSX[cat] += if (s1 > 0f) 1f else 0f; PSX[NC + cat] += 1f
             val p1 = sigm(s1); val p2 = sigm(s2)
             // khai thác mẫu khó: cặp dương/âm-lệch đã tách xa (biên > 3) chỉ còn 35% gradient → dồn sức cho mẫu sát ngưỡng
-            val wP = if (s1 > 3f && s2 < -3f) .35f else 1f
+            val easyP = s1 > 3f && s2 < -3f
+            val wP = (if (easyP) .35f else 1f) * (if (s1 <= 0f) m.posW else 1f + .4f * (m.posW - 1f))   // mẫu mất dấu nặng hơn
+            val wS = if (easyP) .35f else 1f
             loss += -ln(p1 + 1e-9) - ln(1 - p2 + 1e-9)
-            G[bi] += wP * ((p1 - 1f) + p2)
+            G[bi] += wP * (p1 - 1f) + wS * p2
             for (b in 0 until NB) for (c in 0 until 3) for (v in 0 until T) {
                 val ri = b * D + c * TT + v * T; val rj = b * D + c * TT + ((v + dy) and 15) * T
-                for (u in 0 until T) { val xv = xoP[ri + u]; G[wo + ri + u] += wP * (p1 - 1f) * xv; G[wo + rj + ((u + dx) and 15)] += wP * p2 * xv }
+                for (u in 0 until T) { val xv = xoP[ri + u]; G[wo + ri + u] += wP * (p1 - 1f) * xv; G[wo + rj + ((u + dx) and 15)] += wS * p2 * xv }
             }
             // z-margin dương: đỉnh đúng lưới phải cao hơn ZP độ lệch chuẩn so với 247 độ lệch còn lại
             zScan(xoP, P, wo, zs)
             val zp = zGrad(zs, 0, zg)
             if (zp.isFinite()) {
                 zst[0] += zp; zst[1] += 1.0; ZCN[cat] += 1f; if (zp < ZOK) ZCM[cat] += 1f
-                zBack(xoP, G, wo, zg, -ZW * sigm(ZP - zp))
+                zBack(xoP, G, wo, zg, -ZW * sigm(ZP - zp) * (1f + .5f * (m.posW - 1f)))
             }
 
             // ---- mẫu âm: ảnh sạch cùng nội dung, ảnh âm tính khó, hoặc ảnh mang mẫu tín hiệu lạ ----
