@@ -15,8 +15,8 @@ object K {
     const val AL = 2.2f
     const val MMAX = 5f
 
-    const val NC = 23              // số nhóm tấn công (giữ nguyên để tương thích file cũ)
-    const val NACT = 23            // nhóm đang huấn luyện: 0..22 (giai đoạn 2 đã chuyển 12..22)
+    const val NC = 35              // số nhóm tấn công (file mô hình cũ 23 nhóm vẫn nạp được)
+    const val NACT = 35            // nhóm đang huấn luyện: 0..34
 
     const val MD = 8
     const val ML = 3
@@ -50,7 +50,10 @@ object K {
         "Xoay / chụp lại", "Chống dương tính giả",
         "Upscale model thường / làm nét", "Mờ chuyển động mạnh", "Khử nhiễu / làm mịn kiểu AI",
         "Vẽ đè / dán vá (inpaint)", "Méo ống kính", "Đổi hue / hoán kênh màu", "Codec WebP / AVIF",
-        "Chụp màn hình + moiré + xoay", "Làm nét quá tay", "Che nhiều mảnh", "Tự tạo tổ hợp"
+        "Chụp màn hình + moiré + xoay", "Làm nét quá tay", "Che nhiều mảnh", "Tự tạo tổ hợp",
+        "Bộ lọc ảnh (tối góc, tương phản)", "Logo / chữ bán trong suốt đè", "Xoá phông (mờ theo vùng)", "Nén lặp nhiều lần (nhắn tin)",
+        "Giảm bảng màu + dither", "Nhiễu muối tiêu + hạt phim", "Lệch kênh màu", "Rò sáng / sương mù",
+        "Ảnh thu nhỏ / xem trước", "Tương phản cục bộ (HDR)", "Tổ hợp cực khó", "Tổ hợp mở rộng tự thích nghi"
     )
 }
 

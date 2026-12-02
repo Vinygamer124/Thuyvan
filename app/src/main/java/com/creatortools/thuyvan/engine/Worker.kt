@@ -56,7 +56,7 @@ class Worker(seed: Long) {
         for (item in plan) {
             val cat = item; val negFocus = cat == 11
             // nhóm 11 (chống dương tính giả): 25% mờ chuyển động (vệt mờ có cấu trúc gây báo nhầm), 35% tấn công 0..10, 40% tấn công 12..22
-            val catP = if (negFocus) { val r = rng.f(); if (r < .25f) 13 else if (r < .6f) rng.int(11) else 12 + rng.int(11) } else cat
+            val catP = if (negFocus) { val r = rng.f(); if (r < .25f) 13 else if (r < .6f) rng.int(11) else 12 + rng.int(K.NACT - 12) } else cat
             if (bank != null && bank.take(hostA, realFrac, rng)) System.arraycopy(hostA, 0, hostQ, 0, 3 * NP) else sim.genHost(hostA, hostQ)
             val ox = rng.int(16); val oy = rng.int(16); val mst = .6f + rng.f() * .9f
 
@@ -102,7 +102,7 @@ class Worker(seed: Long) {
                 q.rw = 16 + (rng.f() * S * .5f).toInt(); q.rh = 16 + (rng.f() * S * .5f).toInt()
                 q.rx = (rng.f() * (S - q.rw)).toInt(); q.ry = (rng.f() * (S - q.rh)).toInt()
             }
-            if (catP >= 12) sim.ext.build(q, catP, d22) else q.a = a
+            if (catP >= 12) sim.ext.build(q, catP, if (catP >= 23) (.25f + .75f * m.acc[catP]).coerceIn(.25f, 1f) else d22) else q.a = a
             val hd = if (q.hd >= 0) q.hd else min(NH - 1, a); var hr = HR[hd]; val R = 16 * nt
             var wo = m.W(hd); var bi = m.bd(hd)
             if (q.mbL > 0f) {

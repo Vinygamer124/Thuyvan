@@ -163,7 +163,7 @@ object TrainerHost {
     }
 
     private fun stallCheck(m: Model, c: Int) {
-        if (c == 11 || c >= 32) return
+        if (c == 11 || c >= NC) return
         if (SREF[c] < 0) { SREF[c] = m.acc[c]; SSTEP[c] = m.steps; return }
         if (m.steps - SSTEP[c] < 100) return
         val gain = m.acc[c] - SREF[c]

@@ -89,12 +89,13 @@ class Model {
         if (!f.exists()) return false
         return try {
             DataInputStream(BufferedInputStream(FileInputStream(f), 1 shl 16)).use { i ->
-                if (i.readInt() != MAGIC || i.readInt() != NPAR || i.readInt() != NC) return false
+                if (i.readInt() != MAGIC || i.readInt() != NPAR) return false
+                val nc = i.readInt(); if (nc < 1 || nc > NC) return false   // file cũ ít nhóm hơn: nhóm mới giữ giá trị khởi tạo
                 steps = i.readLong(); lossE = i.readFloat()
                 for (k in P.indices) P[k] = i.readFloat()
                 for (k in M1.indices) M1[k] = i.readFloat()
                 for (k in M2.indices) M2[k] = i.readFloat()
-                for (a in arrayOf(acc, PHr, PHn, NRr, NRn, zmis)) for (k in a.indices) a[k] = i.readFloat()
+                for (a in arrayOf(acc, PHr, PHn, NRr, NRn, zmis)) for (k in 0 until nc) a[k] = i.readFloat()
                 // cờ cuối file (file cũ chưa có → false)
                 motionSeeded = try { i.readInt() == 1 } catch (e: EOFException) { false }
             }

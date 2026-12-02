@@ -15,6 +15,13 @@ object Op {
     const val MOIRE = 7    // sọc moiré nhân vào độ sáng
     const val WARP = 8     // xoay + thu phóng MỘT chiều (chụp lại màn hình)
     const val CODEC = 9    // WebP (khối 4×4) / AVIF (khối 8–16, lọc CDEF nhẹ)
+    const val VIGN = 10    // bộ lọc ảnh: tối góc + tương phản + ngả màu
+    const val REGBLUR = 11 // mờ theo vùng (xoá phông / làm mờ chủ thể)
+    const val OVERLAY = 12 // logo / chữ / khung bán trong suốt đè lên
+    const val POSTER = 13  // giảm bảng màu + dither (GIF, sticker)
+    const val IMPULSE = 14 // nhiễu muối tiêu + hạt phim
+    const val CHROMA = 15  // lệch kênh màu (quang sai màu)
+    const val LIGHT = 16   // rò sáng / sương mù theo dải
 }
 
 /**
@@ -49,6 +56,13 @@ class Ext(private val sim: Sim, private val rng: Rng) {
             Op.MOIRE -> { moire(cur, q, a, b, c); cur }
             Op.WARP -> { warp(cur, oth, a, b); oth }
             Op.CODEC -> { codec(cur, a.toInt(), b, c.toInt()); cur }
+            Op.VIGN -> { vignette(cur, a, b, c); cur }
+            Op.REGBLUR -> { regBlur(cur, a, b, c); cur }
+            Op.OVERLAY -> { overlay(cur, a, b, c); cur }
+            Op.POSTER -> { poster(cur, a.toInt(), b); cur }
+            Op.IMPULSE -> { impulse(cur, a, b); cur }
+            Op.CHROMA -> { chroma(cur, oth, a, b, c); oth }
+            Op.LIGHT -> { light(cur, a, b, c); cur }
             else -> cur
         }
     }
@@ -146,6 +160,89 @@ class Ext(private val sim: Sim, private val rng: Rng) {
                 val i = c * NP + y * S + x
                 p[i] = clamp255(p[i] * (1f + amp * pt))
             }
+        }
+    }
+
+    // ---------------- các phép mới (nhóm 23..34) ----------------
+    private val BAY = floatArrayOf(0f, 8f, 2f, 10f, 12f, 4f, 14f, 6f, 3f, 11f, 1f, 9f, 15f, 7f, 13f, 5f)
+
+    private fun vignette(p: FloatArray, amt: Float, con: Float, tint: Float) {
+        val c0 = (S - 1) / 2f
+        for (y in 0 until S) for (x in 0 until S) {
+            val dx = (x - c0) / c0; val dy = (y - c0) / c0
+            val m = 1f - amt * (dx * dx + dy * dy) * .5f
+            val i = y * S + x
+            for (c in 0 until 3) {
+                var v = p[c * NP + i] * m
+                v = 128f + (v - 128f) * (1f + con)
+                if (c == 0) v += tint else if (c == 2) v -= tint
+                p[c * NP + i] = clamp255(v)
+            }
+        }
+    }
+
+    /** pa = x·100+y, pb = w·100+h; rad < 0 → làm mờ phần NGOÀI hình chữ nhật (kiểu xoá phông). */
+    private fun regBlur(p: FloatArray, pa: Float, pb: Float, rad: Float) {
+        val x0 = (pa / 100f).toInt(); val y0 = (pa % 100f).toInt()
+        val w = (pb / 100f).toInt(); val h = (pb % 100f).toInt()
+        val r = abs(rad).toInt().coerceIn(1, 4); val outside = rad < 0f
+        for (c in 0 until 3) boxPlane(p, c * NP, S, S, r, tA, c * NP, tB)
+        for (y in 0 until S) for (x in 0 until S) {
+            val inside = x >= x0 && x < x0 + w && y >= y0 && y < y0 + h
+            if (inside != outside) for (c in 0 until 3) p[c * NP + y * S + x] = tA[c * NP + y * S + x]
+        }
+    }
+
+    /** cc = màu (phần nguyên) + độ đục (phần lẻ). Vị trí chẵn → chữ (ô 2×2 xen kẽ), lẻ → khối đặc. */
+    private fun overlay(p: FloatArray, pa: Float, pb: Float, cc: Float) {
+        val x0 = (pa / 100f).toInt(); val y0 = (pa % 100f).toInt()
+        val w = (pb / 100f).toInt(); val h = (pb % 100f).toInt()
+        val col = floor(cc); val al = cc - col; val text = ((x0 + y0) and 1) == 0
+        for (y in y0 until min(S, y0 + h)) for (x in x0 until min(S, x0 + w)) {
+            if (text && (((x shr 1) + (y shr 1)) and 1) != 0) continue
+            for (c in 0 until 3) { val i = c * NP + y * S + x; p[i] = p[i] * (1f - al) + col * al }
+        }
+    }
+
+    private fun poster(p: FloatArray, lv: Int, dith: Float) {
+        val st = 255f / (max(2, lv) - 1f)
+        for (c in 0 until 3) for (y in 0 until S) for (x in 0 until S) {
+            val i = c * NP + y * S + x
+            val t = (BAY[(y and 3) * 4 + (x and 3)] / 16f - .5f) * dith
+            p[i] = clamp255(jr(p[i] / st + t) * st)
+        }
+    }
+
+    private fun impulse(p: FloatArray, prob: Float, grain: Float) {
+        if (grain > 0f) for (i in 0 until 3 * NP) p[i] = clamp255(p[i] + rng.tri() * grain * (.5f + p[i] / 255f))
+        val n = (prob * NP).toInt()
+        for (k in 0 until n) {
+            val pos = rng.int(NP); val v = if (rng.f() < .5f) 0f else 255f
+            for (c in 0 until 3) p[c * NP + pos] = v
+        }
+    }
+
+    private fun chroma(src: FloatArray, dst: FloatArray, dx: Float, dy: Float, rel: Float) {
+        val mx = S - 1f
+        for (c in 0 until 3) {
+            val sx = if (c == 0) dx else if (c == 2) -dx * rel else 0f
+            val sy = if (c == 0) dy else if (c == 2) -dy * rel else 0f
+            val o = c * NP
+            for (y in 0 until S) for (x in 0 until S) {
+                val fx = min(mx, max(0f, x + sx)); val fy = min(mx, max(0f, y + sy))
+                val x0 = min(S - 2, fx.toInt()); val y0 = min(S - 2, fy.toInt())
+                val tx = fx - x0; val ty = fy - y0; val b = o + y0 * S + x0
+                dst[o + y * S + x] = (src[b] * (1 - tx) + src[b + 1] * tx) * (1 - ty) + (src[b + S] * (1 - tx) + src[b + S + 1] * tx) * ty
+            }
+        }
+    }
+
+    private fun light(p: FloatArray, ang: Float, str: Float, haze: Float) {
+        val ca = cos(ang); val sa = sin(ang); val c0 = (S - 1) / 2f
+        for (y in 0 until S) for (x in 0 until S) {
+            val t = (((x - c0) * ca + (y - c0) * sa) / S + .5f).coerceIn(0f, 1f)
+            val add = str * 110f * t * t
+            for (c in 0 until 3) { val i = c * NP + y * S + x; p[i] = clamp255(p[i] * (1f - haze) + 190f * haze + add) }
         }
     }
 
@@ -398,15 +495,53 @@ class Ext(private val sim: Sim, private val rng: Rng) {
         if (rng.f() < .7f) addJpeg(q)
     }
 
-    /** Nhóm 22: tự tạo tổ hợp 2–5 phép từ kho 14 loại; d ∈ [0.2,1] là độ khó, tự tăng khi nhóm này đã giải tốt. */
-    private fun combo(q: Q, d: Float) {
-        var m = 2 + rng.int(2)
+    // ---- bộ dựng cho các phép mới ----
+    /** cường độ có giáo trình: một nửa số mẫu lấy toàn dải, nửa còn lại bị chặn bởi độ khó d (tăng theo độ chính xác của nhóm). */
+    private fun sv(d: Float) = if (rng.f() < .5f) rng.f() else rng.f() * d
+
+    private fun addVign(q: Q, s: Float) {
+        add(q, Op.VIGN, .25f + .6f * s, -.15f + .55f * rng.f() * (.4f + .6f * s), (rng.f() - .5f) * 24f * s)
+    }
+    private fun addLight(q: Q, s: Float) { add(q, Op.LIGHT, rng.f() * 6.2832f, .1f + .5f * s, rng.f() * .3f * s) }
+    private fun addRegBlur(q: Q, s: Float) {
+        val w = 14 + rng.int(22); val h = 14 + rng.int(22)
+        val x0 = rng.int(S - w + 1); val y0 = rng.int(S - h + 1)
+        val r = (1 + (s * 3.4f).toInt()).toFloat()
+        q.bl += .4f + .3f * r
+        add(q, Op.REGBLUR, (x0 * 100 + y0).toFloat(), (w * 100 + h).toFloat(), if (rng.f() < .5f) -r else r)
+    }
+    private fun addOverlay(q: Q, s: Float) {
+        val cnt = 1 + rng.int(3)
+        for (k in 0 until cnt) {
+            val w = 8 + rng.int(26); val h = 4 + rng.int(14)
+            val x0 = rng.int(S - w + 1); val y0 = rng.int(S - h + 1)
+            val col = if (rng.f() < .6f) (if (rng.f() < .5f) 255 else 0) else rng.int(256)
+            val al = min(.95f, .15f + .6f * rng.f() * (.4f + .6f * s))
+            add(q, Op.OVERLAY, (x0 * 100 + y0).toFloat(), (w * 100 + h).toFloat(), col + al)
+        }
+    }
+    private fun addPoster(q: Q, s: Float) {
+        q.bl += .3f
+        add(q, Op.POSTER, (32 - 28 * s).toInt().coerceIn(4, 32).toFloat(), .3f + .7f * rng.f())
+    }
+    private fun addImpulse(q: Q, s: Float) { add(q, Op.IMPULSE, .002f + .03f * s * rng.f(), rng.f() * 7f * s) }
+    private fun addChroma(q: Q, s: Float) {
+        val m = .5f + 2f * s
+        q.bl += .3f
+        add(q, Op.CHROMA, (rng.f() - .5f) * 2f * m, (rng.f() - .5f) * 2f * m, .5f + rng.f())
+    }
+    private fun addLocal(q: Q, s: Float) { add(q, Op.SHARP, .5f + 1f * s, (4 + rng.int(4)).toFloat()) }
+
+    /** Tổ hợp tự tạo từ kho 22 loại. d ∈ [0.2,1] là độ khó (tự tăng khi nhóm giải tốt); base = số phép tối thiểu; hard = thêm phép. */
+    private fun combo(q: Q, d: Float, base: Int, hard: Boolean) {
+        var m = base + rng.int(2)
         if (d > .6f && rng.f() < .5f) m++
         if (d > .85f && rng.f() < .4f) m++
+        if (hard && rng.f() < .5f) m++
         var used = 0; var done = 0; var guard = 0
-        while (done < m && guard < 60) {
+        while (done < m && guard < 80) {
             guard++
-            val k = rng.int(14)
+            val k = rng.int(22)
             if ((used and (1 shl k)) != 0) continue
             used = used or (1 shl k); done++
             val s = (.25f + .75f * rng.f()) * d
@@ -429,12 +564,20 @@ class Ext(private val sim: Sim, private val rng: Rng) {
                     else if (r < .7f) { q.rs = intArrayOf(36, 24, 16)[rng.int(3)]; q.bl += max(0f, S.toFloat() / q.rs - 1f) * 1.3f }
                     else { q.wp = true; q.th = (rng.f() - .5f) * .28f; q.sc = .7f + rng.f() * .6f; q.bl += if (q.sc < .8f) 1f else .5f }
                 }
+                14 -> addVign(q, s)
+                15 -> addLight(q, s)
+                16 -> addRegBlur(q, s)
+                17 -> addOverlay(q, s)
+                18 -> addPoster(q, s)
+                19 -> addImpulse(q, s)
+                20 -> addChroma(q, s)
+                21 -> addLocal(q, s)
                 else -> addPatch(q, s, true)
             }
         }
     }
 
-    /** Dựng thông số cho nhóm 12..22 vào q (đã reset). d = độ khó của nhóm 22. */
+    /** Dựng thông số cho nhóm 12..34 vào q (đã reset). d = độ khó/giáo trình của nhóm (22, 23..34). */
     fun build(q: Q, cat: Int, d: Float) {
         when (cat) {
             12 -> { addUp(q, rng.f()); if (rng.f() < .3f) addJpeg(q) }
@@ -447,7 +590,19 @@ class Ext(private val sim: Sim, private val rng: Rng) {
             19 -> screenshot(q)
             20 -> { addSharp(q, rng.f()); if (rng.f() < .4f) addJpeg(q) }
             21 -> addPatch(q, rng.f(), true)
-            else -> combo(q, d)
+            22 -> combo(q, d, 2, false)
+            23 -> { addVign(q, sv(d)); if (rng.f() < .5f) addLight(q, sv(d) * .6f); if (rng.f() < .4f) addHue(q); if (rng.f() < .4f) q.gam = .75f + rng.f() * .6f; if (rng.f() < .5f) addJpeg(q) }
+            24 -> { addOverlay(q, sv(d)); if (rng.f() < .3f) addJpeg(q) }
+            25 -> { addRegBlur(q, sv(d)); if (rng.f() < .3f) addJpeg(q) }
+            26 -> { addCodec(q, sv(d)); addUp(q, .3f + .5f * sv(d)); addCodec(q, sv(d)); addJpeg(q) }                 // chuỗi nén lặp kiểu ứng dụng nhắn tin
+            27 -> { addPoster(q, sv(d)); if (rng.f() < .3f) addHue(q) }
+            28 -> { addImpulse(q, sv(d)); if (rng.f() < .4f) addJpeg(q) }
+            29 -> { addChroma(q, sv(d)); if (rng.f() < .3f) addLens(q, sv(d)); if (rng.f() < .3f) addJpeg(q) }
+            30 -> { addLight(q, sv(d)); if (rng.f() < .4f) q.gam = .7f + rng.f() * .7f; if (rng.f() < .4f) addJpeg(q) }
+            31 -> { addUp(q, .6f + .4f * sv(d)); addSharp(q, sv(d)); addCodec(q, sv(d)); if (rng.f() < .5f) addSharp(q, sv(d)) }   // ảnh thu nhỏ / xem trước
+            32 -> { addLocal(q, sv(d)); if (rng.f() < .4f) q.gam = .7f + rng.f() * .7f; if (rng.f() < .4f) addJpeg(q) }
+            33 -> combo(q, 1f, 4, true)
+            else -> combo(q, d, 3, true)
         }
         // đầu dò theo mức mờ ước lượng (như hd = min(2, a) ở nhóm 0..11)
         q.hd = if (q.bl < .7f) 0 else if (q.bl < 1.8f) 1 else 2

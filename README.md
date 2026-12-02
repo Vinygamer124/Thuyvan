@@ -37,3 +37,10 @@ Nhóm 11 (chống dương tính giả) nay lấy một nửa số mẫu âm có 
 2. **AdamW** (`Trainer.adam`): co trọng số tách khỏi gradient (hệ số 0,01·lr, không áp cho độ chệch) → chống quá khớp vào vài kiểu tấn công.
 3. **Giảm lr theo bình nguyên**: mỗi 5.000 bước, loss không tốt hơn mốc ≥ 1% thì lr × 0,8 (sàn 0,4); có tiến bộ thì nhích lên ×1,1 (trần 1).
 Chưa biên dịch thử — nếu CI báo lỗi, gửi log.
+
+## Nhóm tấn công mới (23–34) — `Extra.kt`
+7 phép mới: bộ lọc ảnh (tối góc/tương phản/ngả màu), logo-chữ bán trong suốt đè, mờ theo vùng (xoá phông), giảm bảng màu + dither Bayer, nhiễu muối tiêu + hạt phim, lệch kênh màu, rò sáng/sương mù.
+Nhóm: 23 bộ lọc ảnh · 24 logo/chữ đè · 25 xoá phông · 26 nén lặp nhiều lần · 27 giảm bảng màu · 28 muối tiêu + hạt phim · 29 lệch kênh màu · 30 rò sáng/sương mù · 31 ảnh thu nhỏ/xem trước · 32 tương phản cục bộ (HDR) · 33 tổ hợp cực khó (4–6 phép, độ khó 100%) · 34 tổ hợp mở rộng tự thích nghi.
+Nhóm 22 nay bốc từ kho 22 phép (trước là 14). Nhóm 11 (chống dương tính giả) lấy âm tính từ cả nhóm 12–34.
+**Giáo trình**: nhóm 23–34 có độ khó tự tăng theo độ chính xác của chính nhóm (một nửa số mẫu lấy toàn dải cường độ, nửa còn lại bị chặn bởi độ khó) nên nhóm mới không bị “ngợp” lúc đầu mà vẫn luôn có mẫu khó nhất.
+NC = 35. Mô hình cũ 23 nhóm vẫn nạp được: nhóm mới bắt đầu từ độ chính xác 0,5.
