@@ -183,7 +183,7 @@ object TrainerHost {
             val focus = .3f + 8f * w * w + 3f * hm * hm + 1.5f * m.zmis[c]
             // SỬA: bản HTML ghim nhóm “kẹt” ở trọng số cố định 0,5 (thấp hơn rất nhiều so với nhóm khó nhưng chưa kẹt) nên nhóm khó nhất lại bị bỏ đói.
             // Ở đây chỉ giảm còn 60% công thức bình thường, sàn 0,5.
-            CW[c] = if (c != 11) (if (STK[c] >= 2) max(.5f, .6f * focus) else focus) else .5f + 2f * ms + 1.5f * m.zmis[c]
+            CW[c] = if (c != 11) (if (STK[c] >= 2) focus * 1.2f else focus) else .5f + 2f * ms + 1.5f * m.zmis[c]
             if (c == 13) CW[c] *= 2f   // 24 đầu dò mờ chuyển động (8 hướng × 3 mức dài) chia nhau mẫu của nhóm này
         }
         m.lossE = m.lossE * .98f + .02f * sl / bn / 2f
@@ -227,10 +227,11 @@ object TrainerHost {
         val warm = min(1f, t / 200f)
         // giảm lr khi loss đứng yên: mỗi 5.000 bước, nếu loss không tốt hơn mốc ≥ 1% thì lr × 0,8 (sàn 0,4); có cải thiện thì nhích lên lại
         if (t - refStep >= 5000) {
-            if (m.lossE > lossRef * .99f) plateauMul = max(.4f, plateauMul * .8f) else plateauMul = min(1f, plateauMul * 1.1f)
-            lossRef = min(lossRef, m.lossE); refStep = t
+            var ma = 0f; for (c in 0 until K.NACT) ma += m.acc[c]; ma /= K.NACT
+            if (lossRef != Float.MAX_VALUE) plateauMul = if (ma < lossRef + .004f) max(.7f, plateauMul * .9f) else min(1f, plateauMul * 1.15f)
+            lossRef = if (lossRef == Float.MAX_VALUE) ma else max(lossRef, ma); refStep = t
         }
-        val lr = base * warm * max(.4f, 1f / (1f + t / 40000f)) * plateauMul
+        val lr = base * warm * max(.5f, 1f / (1f + t / 40000f)) * plateauMul
         lastLr = lr
         // pattern (0..D) và θ bị đóng băng như HTML mặc định (PFRZ=1); huấn luyện đầu dò thường [D, OFT) và đầu dò mờ chuyển động [NPAR0, NPAR)
         for (seg in 0..1) {
