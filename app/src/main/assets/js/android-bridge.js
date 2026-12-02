@@ -238,7 +238,7 @@
   }
 
   /* ===== 6. Tiến độ → thông báo, điều khiển từ native ===== */
-  let lastPush = 0, lastMile = 0;
+  let lastPush = 0, lastMile = 0, lastBgPull = 0;
   function status() {
     const rs = (typeof rateStat === 'function') ? rateStat() : null;
     return {
@@ -252,12 +252,25 @@
     status: function () { return JSON.stringify(status()); }
   };
   window.__ctUI = { refresh: function () { renderBank(); renderBg(); } };
+  /* Trang ẩn (chạy nền): bỏ vẽ giao diện để luồng chính dành cho gộp gradient; hiện lại thì vẽ bù */
+  function wrapBackgroundUI() {
+    const ui0 = window.ui;
+    if (typeof ui0 !== 'function') return;
+    window.ui = function () { if (document.hidden) return; return ui0.apply(this, arguments); };
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { try { ui0(); renderBank(); } catch (e) { } } });
+  }
   function wrapTick() {
     const t0 = window.tick;
     if (!NATIVE || typeof t0 !== 'function') return;
     window.tick = function () {
       t0.apply(this, arguments);
       const now = Date.now();
+      if (document.hidden) {
+        /* chạy nền: không dựng ảnh xem trước (worker 0 làm thêm -> cả vòng phải chờ) */
+        try { wantPrev = false; } catch (e) { }
+        /* setInterval bị kìm khi trang ẩn -> nạp ảnh thật ngay từ nhịp huấn luyện */
+        if (cfg.useReal && running && now - lastBgPull > EVERY) { lastBgPull = now; pull(nIn ? STEP : FIRST); }
+      }
       if (now - lastPush > 2000) {
         lastPush = now;
         try {
@@ -274,7 +287,7 @@
   window.addEventListener('load', function () {
     try { buildUI(); } catch (e) { console.log('bridge UI: ' + e); }
     if (!NATIVE) return;
-    wrapSetPool(); wrapTick();
+    wrapSetPool(); wrapTick(); wrapBackgroundUI();
     const run = $q('#bRun');
     if (run) run.addEventListener('click', () => { try { A.trainState(!!running); } catch (e) { } });
     renderBank(); renderBg();
